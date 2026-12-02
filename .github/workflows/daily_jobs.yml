@@ -4,10 +4,6 @@ on:
   schedule:
     - cron: '15 12 * * *'
   workflow_dispatch:
-  push:
-    branches: [main]
-    paths-ignore:
-      - jobs.json
 
 permissions:
   contents: write
@@ -19,11 +15,8 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
-  discover-and-deploy:
+  build:
     runs-on: ubuntu-latest
-    environment:
-      name: github-pages
-      url: ${{ steps.deployment.outputs.page_url }}
 
     steps:
       - name: Checkout repository
@@ -53,19 +46,33 @@ jobs:
             git push origin HEAD:main
           fi
 
-      - name: Prepare website
-        run: |
-          mkdir public
-          cp index.html jobs.json public/
-
       - name: Configure Pages
         uses: actions/configure-pages@v5
 
-      - name: Upload website
-        uses: actions/upload-pages-artifact@v3
-        with:
-          path: public
+      - name: Prepare website
+        run: |
+          mkdir -p public
+          cp index.html jobs.json public/
+          ls -la public/
 
+      - name: Upload website artifact
+        uses: actions/upload-pages-artifact@v4
+        with:
+          name: github-pages
+          path: ./public
+          retention-days: 7
+
+  deploy:
+    needs: build
+    runs-on: ubuntu-latest
+
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+
+    steps:
       - name: Deploy website
         id: deployment
         uses: actions/deploy-pages@v4
+        with:
+          artifact_name: github-pages
