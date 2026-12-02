@@ -45,6 +45,52 @@ document.addEventListener('keydown',e=>{if(e.key.toLowerCase()==='n'&&!$('editor
 
 const DAILYKEY='career-pipeline-daily-v1';let daily=[];try{let d=JSON.parse(localStorage.getItem(DAILYKEY)||'[]');if(Array.isArray(d))daily=d}catch(e){}
 function storeDaily(){try{localStorage.setItem(DAILYKEY,JSON.stringify(daily));return true}catch(e){$('dailyStatus').textContent='Storage unavailable. Export matches before closing.';return false}}
+async function loadHostedJobs() {
+    try {
+        const response = await fetch(
+            "./jobs.json?t=" + Date.now(),
+            { cache: "no-store" }
+        );
+
+        if (!response.ok) {
+            throw new Error("Job feed unavailable");
+        }
+
+        const incoming = await response.json();
+
+        if (!Array.isArray(incoming)) {
+            throw new Error("Invalid job feed");
+        }
+
+        daily = [...new Map(
+            [...daily, ...incoming].map(
+                job => [job.url, job]
+            )
+        ).values()];
+
+        storeDaily();
+        renderDaily();
+
+        document.getElementById(
+            "dailyStatus"
+        ).textContent =
+            "Automatic feed loaded: " +
+            incoming.length +
+            " matching jobs.";
+
+    } catch (error) {
+        document.getElementById(
+            "dailyStatus"
+        ).textContent =
+            "Could not load automatic feed: " +
+            error.message;
+    }
+}
+
+loadHostedJobs();
+
+setInterval(loadHostedJobs, 1800000);
+
 function renderDaily(){let q=$('dailySearch').value.toLowerCase();let a=daily.filter(j=>Object.values(j).join(' ').toLowerCase().includes(q));$('dailyResults').innerHTML='<p class="sub">'+a.length+' curated matches</p>'+a.map(j=>'<div class="panel" style="padding:17px;margin-bottom:12px"><strong>'+esc(j.title)+'</strong> · '+esc(j.company)+'<p class="sub">'+esc(j.location)+' · '+esc(j.focus)+' · Posted: '+esc(j.updated||'Not stated')+'</p>'+[['Pay','salary'],['Clearance','clearance'],['Degree','degree'],['Requirements','requirements'],['Deadline','deadline'],['Why it fits','fit']].map(([l,k])=>'<p><b>'+l+':</b> '+esc(j[k]||'Not stated')+'</p>').join('')+'<div class="actions"><a class="btn" href="'+esc(j.url)+'" target="_blank" rel="noopener noreferrer">Original posting</a><button class="btn primary" data-daily-save="'+esc(j.url)+'">'+(jobs.some(x=>x.url===j.url)?'Already tracked':'Save to tracker')+'</button><button class="btn" data-daily-remove="'+esc(j.url)+'">Dismiss</button></div></div>').join('')+(a.length?'':'<p class="sub">No matches yet. Import your daily report to get started.</p>')}
 $('dailyImport').onclick=()=>{try{let raw=$('dailyPaste').value.trim().replace(/^```(?:json)?\s*/i,'').replace(/\s*```$/,'');let data=JSON.parse(raw);if(!Array.isArray(data))throw Error('Expected a JSON array');let incoming=data.map(j=>{if(!j||typeof j.title!=='string'||!j.title.trim()||typeof j.company!=='string'||!j.company.trim()||typeof j.url!=='string'||!/^https?:\/\//i.test(j.url))throw Error('Each match needs title, company and a valid HTTP(S) URL');return Object.fromEntries(['title','company','location','salary','clearance','degree','requirements','deadline','updated','focus','url','fit'].map(k=>[k,typeof j[k]==='string'?j[k]:'']))});daily=[...new Map([...incoming,...daily.filter(j=>!incoming.some(n=>n.url===j.url))].map(j=>[j.url,j])).values()];if(storeDaily())$('dailyStatus').textContent='Imported '+incoming.length+' matches · '+new Date().toLocaleString();$('dailyPaste').value='';renderDaily()}catch(e){$('dailyStatus').textContent='Import failed: '+e.message}};
 $('dailySearch').oninput=renderDaily;$('dailyExport').onclick=()=>download('daily-matches-'+today()+'.json','application/json',JSON.stringify(daily,null,2));document.addEventListener('click',e=>{let b=e.target.closest('[data-daily-save]');if(b){let j=daily.find(x=>x.url===b.dataset.dailySave);if(!j)return;if(jobs.some(x=>x.url===j.url)){toast('Already tracked');return}openModal();for(let [k,v] of Object.entries({company:j.company,role:j.title,location:j.location,url:j.url,salary:j.salary,degree:j.degree,clearance:j.clearance,deadline:/^\d{4}-\d{2}-\d{2}$/.test(j.deadline)?j.deadline:'',notes:j.requirements+'\nFit: '+j.fit}))$(k).value=v}let r=e.target.closest('[data-daily-remove]');if(r){daily=daily.filter(j=>j.url!==r.dataset.dailyRemove);storeDaily();renderDaily()}});$('jobForm').addEventListener('submit',()=>{if(view==='daily')renderDaily()});
