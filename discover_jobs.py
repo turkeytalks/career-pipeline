@@ -1,3 +1,96 @@
+import json, re, html, os
+from pathlib import Path
+from datetime import datetime, timezone
+import requests
+
+# Public job boards only. No credentials required.
+AREAS = {
+    'Defense & security': r'national security|defen[cs]e|military|warfighting|wargam|intelligence analysis|strategic competition|deterrence|acquisition|operations research|homeland security|weapon systems|geopolitic',
+    'Science & technology': r'science.{0,15}technology|technology policy|emerging technolog|science policy|research policy|technology assessment|innovation policy|biotech|biosecurity|biosafety|chemical|biological|critical mineral|regulatory affairs|scientific research',
+    'AI & cyber': r'artificial intelligence|\bai governance\b|\bai policy\b|cyber|machine learning policy|technology governance',
+    'Nuclear & energy': r'nuclear|nonproliferation|fusion energy|fusion power|energy security|energy policy|radiological|tritium',
+    'Space & aerospace': r'aerospace|space policy|space systems|satellite|space security|space domain|orbital|hypersonic',
+    'Government & policy': r'government affairs|government relations|legislative|public policy|foreign policy|international affairs|policy research|congressional|public affairs',
+}
+ROLE = r'\bintern\b|internship|fellow|analyst|research assistant|research associate|policy associate|program associate|government affairs|government relations|policy assistant|program assistant|coordinator|junior|entry.level|associate consultant|researcher'
+SENIOR = r'\b(senior|sr\.?|principal|director|manager|staff|lead|head|vice president|chief|distinguished)\b'
+DC = r'\b(?:washington\s*,?\s*(?:d\.?\s*c\.?|district of columbia)|washington dc|district of columbia|\bdmv\b|arlington|alexandria|mclean|tysons|reston|herndon|fairfax|falls church|chantilly|bethesda|rockville|silver spring|college park|greenbelt|laurel|chevy chase|suitland|fort meade|lorton|springfield\s*,?\s*va)\b'
+NONUS = r'\b(?:united kingdom|canada|germany|france|india|australia|japan|singapore|netherlands|switzerland|israel|united arab emirates|poland|sweden|london|toronto|berlin|paris|sydney|tokyo|bengaluru|dublin|dubai|seoul)\b'
+SPRING = r'\bspring\s*(?:semester\s*)?(?:2027|27)\b|\b2027\s*spring\b|\b(?:january|february)\s+(?:of\s+)?2027\b'
+SUMMER = r'\bsummer\s*(?:2027|27)?\b|\bfall\s*2027\b'
+
+def clean(v):
+    return re.sub(r'\s+', ' ', re.sub(r'<[^>]+>', ' ', html.unescape(str(v or '')))).strip()
+
+def snippets(t, pattern, limit=800):
+    return ' | '.join(dict.fromkeys(m.group(0).strip() for m in re.finditer(pattern,t,re.I)))[:limit] or 'Not stated'
+
+def context(t, pattern):
+    return snippets(t, r'[^.!?;]{0,75}(?:'+pattern+r')[^.!?;]{0,95}')
+
+def board_jobs(s):
+    slug=s['board']; provider=s.get('provider','greenhouse').lower()
+    if provider=='adzuna':
+        app_id=os.getenv('ADZUNA_APP_ID'); key=os.getenv('ADZUNA_APP_KEY')
+        if not app_id or not key: raise ValueError('Adzuna credentials not configured; employer not searched')
+        for term in ('intern','analyst','research associate','fellow'):
+            r=requests.get('https://api.adzuna.com/v1/api/jobs/us/search/1',params={'app_id':app_id,'app_key':key,'company':s['company'],'what':term,'results_per_page':50},timeout=35)
+            if not r.ok: raise ValueError(f'Adzuna HTTP {r.status_code}')
+            for j in r.json().get('results',[]):
+                actual=(j.get('company') or {}).get('display_name','')
+                norm=lambda v: re.sub(r'[^a-z0-9]','',v.lower())
+                if not norm(actual) or norm(s['company']) not in norm(actual): continue
+                # Adzuna descriptions can be abbreviated; never treat estimated pay as advertised.
+                pay=''
+                if str(j.get('salary_is_predicted','1'))=='0' and j.get('salary_min') and j.get('salary_max'):
+                    pay=f"USD {j['salary_min']}–{j['salary_max']} (source-reported; verify)"
+                yield j.get('title',''),(j.get('location') or {}).get('display_name',''),j.get('redirect_url',''),j.get('description',''),j.get('created',''),pay
+        return
+    if provider=='smartrecruiters':
+        base=f'https://api.smartrecruiters.com/v1/companies/{slug}/postings'
+        offset=0
+        while True:
+            r=requests.get(base,params={'limit':100,'offset':offset},timeout=35);r.raise_for_status(); data=r.json(); rows=data.get('content',[])
+            for j in rows:
+                if not re.search(ROLE,j.get('name',''),re.I) or re.search(SENIOR,j.get('name',''),re.I): continue
+                r=requests.get(base+'/'+str(j['id']),timeout=35);r.raise_for_status(); detail=r.json()
+                loc=detail.get('location') or j.get('location') or {}; text=' '.join(str(x.get('text','')) for x in (detail.get('jobAd') or {}).get('sections',{}).values() if isinstance(x,dict))
+                yield detail.get('name',j.get('name','')),', '.join(str(loc.get(k,'')) for k in ('city','region','country') if loc.get(k)),f"https://jobs.smartrecruiters.com/{slug}/{j['id']}",text,detail.get('releasedDate',j.get('releasedDate','')),''
+            offset+=len(rows)
+            if not rows or offset>=data.get('totalFound',offset): break
+        return
+    if not re.fullmatch(r'[A-Za-z0-9_.-]+',slug): raise ValueError('Invalid board slug')
+    if provider=='greenhouse':
+        u=f'https://boards-api.greenhouse.io/v1/boards/{slug}/jobs'; params={'content':'true'}
+    elif provider=='lever':
+        u=f'https://api.lever.co/v0/postings/{slug}'; params={'mode':'json'}
+    elif provider=='ashby':
+        u=f'https://api.ashbyhq.com/posting-api/job-board/{slug}'; params={'includeCompensation':'true'}
+    else: raise ValueError('Unsupported provider')
+    r=requests.get(u,params=params,timeout=35); r.raise_for_status(); data=r.json()
+    rows=data if provider=='lever' else data['jobs']
+    for j in rows:
+        if provider=='greenhouse':
+            yield j.get('title',''), (j.get('location') or {}).get('name',''), j.get('absolute_url',''), j.get('content',''), j.get('updated_at',''), ''
+        elif provider=='lever':
+            c=j.get('categories') or {}; loc=', '.join(c.get('allLocations') or []) or c.get('location','')
+            body=' '.join([j.get('descriptionPlain') or j.get('description') or '',*(str(x.get('text',''))+' '+str(x.get('content','')) for x in j.get('lists',[])),j.get('additionalPlain') or ''])
+            pay=j.get('salaryDescriptionPlain') or j.get('salaryDescription') or ''
+            if not pay and isinstance(j.get('salaryRange'),dict):
+                p=j['salaryRange']; pay=f"{p.get('currency','')} {p.get('min','')}–{p.get('max','')} {p.get('interval','')}"
+            yield j.get('text',''),loc,j.get('hostedUrl',''),body,'',pay
+        else:
+            loc=j.get('location',''); loc=', '.join([loc]+[x.get('location','') for x in j.get('secondaryLocations',[]) if isinstance(x,dict)])
+            yield j.get('title',''),loc,j.get('jobUrl') or j.get('applyUrl',''),j.get('descriptionPlain') or j.get('descriptionHtml',''),j.get('publishedAt',''),(j.get('compensation') or {}).get('compensationTierSummary','')
+
+def screen(company, raw):
+    title,loc,url,body,updated,pay=raw; title=clean(title); loc=clean(loc); body=clean(body)
+    if not title or not re.match(r'^https?://',url or '') or not re.search(ROLE,title,re.I):return
+    if re.search(SENIOR,title,re.I):return
+    if re.search(NONUS,loc,re.I) and not re.search(r'\bUS\b|\bUSA\b|United States|'+DC,loc,re.I):return
+    combined=title+' '+body
+    intern=bool(re.search(r'\bintern\b|internship|fellow',title,re.I))
+    # Ignore explicitly experienced roles even if their titles sound junior.
     exp=context(body,r'\b\d+\s*(?:\+|[-–]\s*\d+)?\s*years?\s+(?:of\s+)?(?:relevant\s+|professional\s+|work\s+)?experience')
     required_high=re.search(r'(?:minimum(?: of)?|at least|required)\s*:?\s*(?:[4-9]|\d{2,})\s*\+?\s*years?|\b(?:[4-9]|\d{2,})\s*\+?\s*years?\s+of\s+(?:relevant\s+|professional\s+)?experience\s+(?:is\s+)?required',body,re.I)
     if required_high and not intern:return
@@ -33,8 +126,3 @@ def main():
         except Exception as e: print(f"FAILED {source['company']}: {e}")
     if not successful:raise RuntimeError('No feeds responded; existing jobs.json preserved')
     unique={j['url']:j for j in jobs}
-    result=sorted(unique.values(),key=lambda j:(j['category']=='spring',j['score'],j['updated']),reverse=True)
-    Path('jobs.json.tmp').write_text(json.dumps(result,ensure_ascii=False,indent=2)+'\n');Path('jobs.json.tmp').replace('jobs.json')
-    print(f'{len(result)} matching jobs; {successful}/{len(sources)} boards responded at {datetime.now(timezone.utc).isoformat()}')
-
-if __name__=='__main__':main()
