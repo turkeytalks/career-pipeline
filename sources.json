@@ -1,30 +1,118 @@
-[
-  {
-    "company": "Anduril",
-    "board": "andurilindustries"
+    "provider": "adzuna",
+    "category": "Think tanks"
   },
   {
-    "company": "Shield AI",
-    "board": "shieldai"
+    "company": "RAND",
+    "board": "",
+    "provider": "adzuna",
+    "category": "Think tanks"
   },
   {
-    "company": "Scale AI",
-    "board": "scaleai"
+    "company": "Atlantic Council",
+    "board": "",
+    "provider": "adzuna",
+    "category": "Think tanks"
   },
   {
-    "company": "Radiant",
-    "board": "radiant"
+    "company": "National Nuclear Security Administration",
+    "board": "",
+    "provider": "adzuna",
+    "category": "Nuclear security"
   },
   {
-    "company": "Commonwealth Fusion Systems",
-    "board": "commonwealthfusionsystems"
+    "company": "Pacific Northwest National Laboratory",
+    "board": "",
+    "provider": "adzuna",
+    "category": "Nuclear security"
   },
   {
-    "company": "Hadrian",
-    "board": "hadrian"
+    "company": "Sandia National Laboratories",
+    "board": "",
+    "provider": "adzuna",
+    "category": "Nuclear security"
   },
   {
-    "company": "Vannevar Labs",
-    "board": "vannevarlabs"
+    "company": "Los Alamos National Laboratory",
+    "board": "",
+    "provider": "adzuna",
+    "category": "Nuclear security"
+  },
+  {
+    "company": "United Launch Alliance",
+    "board": "",
+    "provider": "adzuna",
+    "category": "Aerospace"
+  },
+  {
+    "company": "Northrop Grumman",
+    "board": "",
+    "provider": "adzuna",
+    "category": "Aerospace"
+  },
+  {
+    "company": "Lockheed Martin",
+    "board": "",
+    "provider": "adzuna",
+    "category": "Aerospace"
+  },
+  {
+    "company": "RTX",
+    "board": "",
+    "provider": "adzuna",
+    "category": "Aerospace"
+  },
+  {
+    "company": "Avōq",
+    "board": "",
+    "provider": "adzuna",
+    "category": "Government affairs"
+  },
+  {
+    "company": "International Technology and Trade Associates",
+    "board": "",
+    "provider": "adzuna",
+    "category": "Government affairs"
+  },
+  {
+    "company": "ClearPath",
+    "board": "",
+    "provider": "adzuna",
+    "category": "Government affairs"
+  },
+  {
+    "company": "J.A. Green & Co.",
+    "board": "",
+    "provider": "adzuna",
+    "category": "Government affairs"
+  },
+  {
+    "company": "Department of Energy",
+    "board": "",
+    "provider": "adzuna",
+    "category": "Federal government"
+  },
+  {
+    "company": "NASA",
+    "board": "",
+    "provider": "adzuna",
+    "category": "Federal government"
+  },
+  {
+    "company": "Department of Homeland Security",
+    "board": "",
+    "provider": "adzuna",
+    "category": "Federal government"
+  },
+  {
+    "company": "Department of Defense",
+    "board": "",
+    "provider": "adzuna",
+    "category": "Federal government"
+  },
+  {
+    "company": "Department of State",
+    "board": "",
+    "provider": "adzuna",
+    "category": "Federal government"
   }
 ]
